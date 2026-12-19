@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VernierSense — CVD Reader</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="2" y1="12" x2="22" y2="12" />
+            <line x1="4" y1="6" x2="4" y2="12" />
+            <line x1="8" y1="8" x2="8" y2="12" />
+            <line x1="12" y1="5" x2="12" y2="12" />
+            <line x1="16" y1="8" x2="16" y2="12" />
+            <line x1="20" y1="6" x2="20" y2="12" />
+            <line x1="4.8" y1="12" x2="4.8" y2="18" stroke="#f59e0b" />
+            <line x1="8.4" y1="12" x2="8.4" y2="16" stroke="#f59e0b" />
+            <line x1="12" y1="12" x2="12" y2="19" stroke="#10b981" />
+            <line x1="15.6" y1="12" x2="15.6" y2="16" stroke="#f59e0b" />
+            <line x1="19.2" y1="12" x2="19.2" y2="18" stroke="#f59e0b" />
+          </svg>
+        </div>
+        <div>
+          <h1>VernierSense — CVD Reader</h1>
+          <p>Precision Optical Coinciding Vernier Division Metrology</p>
+        </div>
+      </div>
+      <div class="badge-pill">
+        <span class="dot"></span>
+        <span>CV Engine Ready</span>
+      </div>
+    </header>
+
+    <!-- Mode Switcher (Live Camera is Default) -->
+    <nav class="mode-tabs" role="tablist">
+      <button type="button" class="tab-btn active" id="tabCameraBtn" role="tab" aria-selected="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+          <circle cx="12" cy="13" r="4"></circle>
+        </svg>
+        <span>Live Camera</span>
+      </button>
+      <button type="button" class="tab-btn" id="tabUploadBtn" role="tab" aria-selected="false">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="17 8 12 3 7 8"></polyline>
+          <line x1="12" y1="3" x2="12" y2="15"></line>
+        </svg>
+        <span>Upload Photo</span>
+      </button>
+    </nav>
+
+    <!-- Panel 1: Live Camera Mode with Perspective Corner Guidance & Top-Down Warp -->
+    <section class="card" id="cameraPanel">
+      <div class="section-header">
+        <span class="section-title">Perspective-Guided Live Viewfinder</span>
+        <span class="mono-chip" id="camStatusChip">Camera Idle</span>
+      </div>
+
+      <!-- Color-coded Scale Placement Legend -->
+      <div class="legend-box">
+        <div class="legend-row">
+          <div class="legend-left">
+            <span class="swatch swatch-blue"></span>
+            <span><strong>BLUE ZONE</strong> = Adjacent Main Scale</span>
+          </div>
+          <span class="pos-tag pos-tag-blue" id="camMainPosTag">[Top]</span>
+        </div>
+        <div class="legend-row">
+          <div class="legend-left">
+            <span class="swatch swatch-amber"></span>
+            <span><strong>AMBER 4-CORNER QUAD</strong> = Vernier Scale (<span id="camVnRangeText">V0–V10</span>)</span>
+          </div>
+          <span class="pos-tag pos-tag-amber" id="camVernierPosTag">[Bottom]</span>
+        </div>
+        <div style="font-size: 0.76rem; color: var(--text-muted);">
+          Drag or tap the <strong>4 Vernier corners (TL, TR, BR, BL)</strong> onto the Vernier plate. On capture, any mild angle tilt is automatically warped into a perpendicular top-down view.
+        </div>
+      </div>
+
+      <!-- Real-Time Perspective Tilt Direction Guidance Banner -->
+      <div class="tilt-guide-banner ok" id="tiltGuideBanner">
+        <span id="tiltGuideText">Perpendicular Alignment OK — Ready to Capture &amp; Warp Top-Down</span>
+        <span class="tilt-arrow-badge" id="tiltArrowBadge">90° OK</span>
+      </div>
+
+      <div class="error-banner" id="camErrorBanner">
+        <span id="camErrorText">Camera permission denied or unavailable on this device.</span>
+        <button type="button" class="btn btn-sm btn-primary" id="switchUploadFromErrBtn">Switch to Upload Photo</button>
+      </div>
+
+      <div class="camera-stage" id="cameraStage">
+        <video id="cameraVideo" autoplay playsinline muted></video>
+        <canvas id="cameraHudCanvas"></canvas>
+        <div class="camera-placeholder" id="cameraPlaceholder">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+          <p>Mark the <strong>4 corners of the Vernier scale</strong> inside the Amber quad. The app checks vertex angles (target 90°) and aspect ratio to guide camera tilt before warping top-down.</p>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" id="startCameraHeroBtn">Start Camera</button>
+            <button type="button" class="btn" id="placeholderUploadBtn">Upload Photo Instead</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real-time Perspective & Optical Telemetry -->
+      <div class="telemetry-grid">
+        <div class="tele-card">
+          <span class="tele-label">Corner Angles (Target 90°)</span>
+          <span class="tele-val" id="teleAngleVal">90.0° ±0.0°</span>
+          <span class="tele-sub" id="teleAngleStatus">Perpendicular</span>
+        </div>
+        <div class="tele-card">
+          <span class="tele-label">L : B Aspect Ratio</span>
+          <span class="tele-val" id="teleRatioVal">3.20 : 1</span>
+          <span class="tele-sub" id="teleRatioStatus">Enter L &amp; B to verify</span>
+        </div>
+        <div class="tele-card">
+          <span class="tele-label">Focus (Sharpness)</span>
+          <span class="tele-val" id="teleFocusVal">--</span>
+          <span class="tele-sub" id="teleFocusStatus">Waiting</span>
+        </div>
+        <div class="tele-card">
+          <span class="tele-label">Lighting / Glare</span>
+          <span class="tele-val" id="teleGlareVal">--</span>
+          <span class="tele-sub" id="teleGlareStatus">Waiting</span>
+        </div>
+      </div>
+
+      <!-- Optional Physical Vernier Dimensions (Length & Breadth) for Ratio Check -->
+      <div class="dim-ratio-box">
+        <div class="section-header">
+          <span style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);">
+            Optional Vernier Plate Dimensions (For L:B Ratio Check)
+          </span>
+          <span class="mono-chip" id="ratioCheckChip">Ratio Check: Optional</span>
+        </div>
+        <div class="dim-inputs-row">
+          <div class="mini-field">
+            <label for="vernierLengthInput">Actual Length (L)</label>
+            <input type="number" id="vernierLengthInput" step="any" min="0" placeholder="e.g. 39" />
+          </div>
+          <div class="mini-field">
+            <label for="vernierBreadthInput">Actual Breadth (B)</label>
+            <input type="number" id="vernierBreadthInput" step="any" min="0" placeholder="e.g. 12" />
+          </div>
+          <button type="button" class="btn btn-sm" id="clearDimsBtn">Clear L/B</button>
+        </div>
+      </div>
+
+      <!-- Corner Marker & Camera Action Controls -->
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" id="startCameraBtn">Start Camera</button>
+        <button type="button" class="btn btn-emerald" id="captureFrameBtn" disabled>Capture &amp; Warp Top-Down</button>
+        <button type="button" class="btn btn-amber" id="tapCornersBtn">Tap 4 Corners</button>
+        <button type="button" class="btn" id="autoTrackBtn">Auto-Track: On</button>
+        <button type="button" class="btn" id="resetQuadBtn">Reset Quad</button>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" class="btn btn-sm" id="restartCameraBtn" disabled>Restart</button>
+        <button type="button" class="btn btn-sm btn-danger" id="stopCameraBtn" disabled>Stop</button>
+        <button type="button" class="btn btn-sm btn-amber" id="camSwapScalesBtn">Swap Scales (Main &#8597; Vernier)</button>
+        <button type="button" class="btn btn-sm" id="torchBtn" disabled>Torch: Off</button>
+      </div>
+
+      <div class="slider-block" id="zoomControlBlock">
+        <div class="slider-head">
+          <span>Optical / Digital Zoom</span>
+          <span class="slider-val" id="zoomValLabel">1.0x</span>
+        </div>
+        <input type="range" id="cameraZoomSlider" min="1" max="4" step="0.1" value="1" />
+      </div>
+    </section>
+
+    <!-- Panel 2: Upload Photo Mode -->
+    <section class="card" id="uploadPanel" style="display: none;">
+      <div class="section-header">
+        <span class="section-title">Upload Scale Photograph</span>
+        <span class="mono-chip" id="uploadFileChip">No File Selected</span>
+      </div>
+
+      <input type="file" id="photoUploadInput" accept="image/*" class="sr-only" />
+      <label for="photoUploadInput" class="upload-dropzone" id="uploadDropzone">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="17 8 12 3 7 8"></polyline>
+          <line x1="12" y1="3" x2="12" y2="15"></line>
+        </svg>
+        <div class="upload-title">Tap to Choose Image or Drag &amp; Drop</div>
+        <div class="upload-sub">Supports JPG, PNG, WebP, HEIC — processed 100% locally in your browser</div>
+        <span class="upload-cta">Choose Image</span>
+      </label>
+
+      <div class="btn-row">
+        <button type="button" class="btn" id="uploadRotateCCWBtn">Rotate -90°</button>
+        <button type="button" class="btn" id="uploadRotateCWBtn">Rotate +90°</button>
+        <span class="mono-chip" id="uploadAngleBadge">0°</span>
+      </div>
+    </section>
+
+    <!-- Section: Photo Configuration & Calibration (Exact Requested Order) -->
+    <section class="card" id="calibrationSection">
+      <div class="section-header">
+        <span class="section-title">Photo Configuration &amp; Calibration</span>
+        <span class="mono-chip" id="imageDimChip">No Image (0°)</span>
+      </div>
+
+      <!-- 1. Photo Calibration Canvas FIRST -->
+      <div class="calib-stage" id="calibStage">
+        <canvas id="calibCanvas" width="800" height="440"></canvas>
+      </div>
+
+      <!-- 2. Calibration Overlay Guide & Instructions SECOND (Directly Below Photo) -->
+      <div class="legend-box">
+        <div class="section-title" style="font-size: 0.74rem;">Calibration Overlay Guide &amp; Instructions</div>
+        <div class="legend-row">
+          <div class="legend-left">
+            <span class="swatch swatch-blue"></span>
+            <span><strong>Blue Box</strong> = Main Scale (Fixed)</span>
+          </div>
+          <span class="pos-tag pos-tag-blue" id="calMainPosTag">[Top]</span>
+        </div>
+        <div class="legend-row">
+          <div class="legend-left">
+            <span class="swatch swatch-amber"></span>
+            <span><strong>Amber Box</strong> = Vernier Scale (Sliding, <span id="calVnRangeText">V0–V10</span>)</span>
+          </div>
+          <span class="pos-tag pos-tag-amber" id="calVernierPosTag">[Bottom]</span>
+        </div>
+        <div class="legend-row">
+          <div class="legend-left">
+            <span class="swatch-seam"></span>
+            <span><strong>Green Dashed Line</strong> = Scale Seam (drag up/down to align boundary)</span>
+          </div>
+        </div>
+        <div class="legend-row">
+          <div class="legend-left">
+            <span class="swatch-handle"></span>
+            <span><strong>V0 &amp; <span id="calHandleText">V10</span> Handles</strong> = Drag left/right onto 0th &amp; last Vernier marks</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. VSD (N), Rotation, Swap, Polarity & Sliders THIRD -->
+      <div class="sub-panel">
+        <div class="stepper-row">
+          <div class="stepper-group">
+            <span style="font-size: 0.84rem; font-weight: 700; color: var(--text-main);">Vernier Divisions (N):</span>
+            <button type="button" class="stepper-btn" id="calNMinusBtn" aria-label="Decrease N">−</button>
+            <input type="number" id="calNInput" class="n-input" min="2" max="200" step="1" value="10" />
+            <button type="button" class="stepper-btn" id="calNPlusBtn" aria-label="Increase N">+</button>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm" id="calRotateCCWBtn">Rotate -90°</button>
+            <button type="button" class="btn btn-sm" id="calRotateCWBtn">Rotate +90°</button>
+            <span class="mono-chip" id="calAngleBadge">0°</span>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm btn-amber" id="calSwapScalesBtn">Swap Scales (Main &#8597; Vernier)</button>
+          <button type="button" class="btn btn-sm" id="resetMarkersBtn">Reset Markers</button>
+          <button type="button" class="btn btn-sm btn-primary" id="reanalyzeBtn">Re-Analyze CVD</button>
+        </div>
+      </div>
+
+      <div class="sub-panel">
+        <div class="slider-block">
+          <div class="slider-head">
+            <span>Tick Mark Polarity</span>
+          </div>
+          <select id="polaritySelect">
+            <option value="auto" selected>Auto (Detect Dark or Light Ticks)</option>
+            <option value="dark">Dark Ticks (Engraved on Bright Metal)</option>
+            <option value="light">Light Ticks (White/Etched on Dark Metal)</option>
+          </select>
+        </div>
+
+        <div class="slider-block">
+          <div class="slider-head">
+            <span>Fine Rotation</span>
+            <span class="slider-val" id="fineRotVal">0.0°</span>
+          </div>
+          <input type="range" id="fineRotSlider" min="-10" max="10" step="0.1" value="0" />
+        </div>
+
+        <div class="slider-block">
+          <div class="slider-head">
+            <span>Band Height</span>
+            <span class="slider-val" id="bandHeightVal">34 px</span>
+          </div>
+          <input type="range" id="bandHeightSlider" min="12" max="100" step="1" value="34" />
+        </div>
+
+        <div class="slider-block">
+          <div class="slider-head">
+            <span>Contrast Boost</span>
+            <span class="slider-val" id="contrastVal">1.3x</span>
+          </div>
+          <input type="range" id="contrastSlider" min="0.5" max="3.0" step="0.1" value="1.3" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Section: Detected CVD & 4x Verification Loupe -->
+    <section class="card" id="cvdResultSection">
+      <div class="section-header">
+        <span class="section-title">Detected CVD &amp; Optical Verification</span>
+        <span class="mono-chip" id="detectedPolarityChip">Polarity: Auto</span>
+      </div>
+
+      <div class="results-grid">
+        <div class="cvd-hero">
+          <div class="cvd-main-row">
+            <div>
+              <div style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Coinciding Division</div>
+              <div class="cvd-number" id="detectedCvdDisplay">V0</div>
+              <div class="cvd-sub" id="subpixelDisplay">Capture or upload a scale photo to detect CVD</div>
+            </div>
+            <div class="conf-badge" id="confidenceBadge">Confidence: --</div>
+          </div>
+
+          <div>
+            <div style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; color: var(--text-dim); margin-bottom: 6px;">Top-3 Candidate Divisions (Tap to Inspect)</div>
+            <div class="candidates-row" id="candidatesRow">
+              <button type="button" class="cand-chip active" data-div="0">#1: V0 (--)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="loupe-card">
+          <div class="section-header">
+            <span style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">4× Verification Loupe</span>
+            <span class="mono-chip" id="loupeTargetChip">V0</span>
+          </div>
+          <canvas id="loupeCanvas" width="320" height="160"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section: Scale Setup & Total Reading Calculator -->
+    <section class="card" id="calculatorSection">
+      <div class="section-header">
+        <span class="section-title">Scale Setup &amp; Total Reading Calculator</span>
+        <span class="mono-chip" id="lcSummaryChip">LC = 0.1 mm</span>
+      </div>
+
+      <div class="calc-grid">
+        <!-- Synced Vernier Divisions (N) -->
+        <div class="field-box">
+          <div class="field-label">
+            <span>No. of Vernier Divisions (N)</span>
+            <span style="color: var(--sky); font-size: 0.7rem;">Synced</span>
+          </div>
+          <div class="stepper-group">
+            <button type="button" class="stepper-btn" id="calcNMinusBtn" aria-label="Decrease N">−</button>
+            <input type="number" id="calcNInput" class="n-input" min="2" max="200" step="1" value="10" style="flex: 1;" />
+            <button type="button" class="stepper-btn" id="calcNPlusBtn" aria-label="Increase N">+</button>
+          </div>
+        </div>
+
+        <!-- Unit of Calculation -->
+        <div class="field-box">
+          <div class="field-label">
+            <span>Unit of Calculation</span>
+          </div>
+          <input type="text" id="unitInput" value="mm" placeholder="e.g. mm, cm, in, deg" />
+          <div class="unit-pills" id="unitPills">
+            <button type="button" class="unit-pill active" data-unit="mm">mm</button>
+            <button type="button" class="unit-pill" data-unit="cm">cm</button>
+            <button type="button" class="unit-pill" data-unit="in">in</button>
+            <button type="button" class="unit-pill" data-unit="°">°</button>
+            <button type="button" class="unit-pill" data-unit="'">'</button>
+            <button type="button" class="unit-pill" data-unit="µm">µm</button>
+          </div>
+        </div>
+
+        <!-- 1 MSD & Auto-calc LC -->
+        <div class="field-box">
+          <div class="field-label">
+            <span>1 Main Scale Div (1 MSD)</span>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <input type="number" id="msdInput" step="any" value="1" style="width: 90px;" />
+            <button type="button" class="btn btn-sm btn-primary" id="autoCalcLcBtn" style="flex: 1;">Auto-calc LC (1 MSD / N)</button>
+          </div>
+        </div>
+
+        <!-- Least Count (LC) -->
+        <div class="field-box">
+          <div class="field-label">
+            <span>Least Count (LC)</span>
+            <span class="unit-suffix" style="color: var(--sky);">mm</span>
+          </div>
+          <input type="number" id="lcInput" step="any" value="0.1" />
+        </div>
+
+        <!-- Main Scale Reading (MSR) -->
+        <div class="field-box">
+          <div class="field-label">
+            <span>Main Scale Reading (MSR)</span>
+            <span class="unit-suffix" style="color: var(--sky);">mm</span>
+          </div>
+          <input type="number" id="msrInput" step="any" value="0" />
+        </div>
+
+        <!-- Coinciding Vernier Division (CVD) -->
+        <div class="field-box">
+          <div class="field-label">
+            <span>Coinciding Vernier Div (CVD)</span>
+            <span style="color: var(--emerald); font-size: 0.7rem;">Auto / Editable</span>
+          </div>
+          <input type="number" id="cvdInput" step="1" min="0" max="200" value="0" />
+        </div>
+
+        <!-- Zero Error -->
+        <div class="field-box" style="grid-column: 1 / -1;">
+          <div class="field-label">
+            <span>Zero Error (±, subtracted from reading)</span>
+            <span class="unit-suffix" style="color: var(--sky);">mm</span>
+          </div>
+          <input type="number" id="zeroErrorInput" step="any" value="0" />
+        </div>
+      </div>
+
+      <!-- Total Reading Banner -->
+      <div class="total-banner">
+        <div>
+          <div class="total-formula" id="totalFormulaText">Total = MSR + (CVD × LC) − Zero Error</div>
+          <div class="total-value" id="totalReadingDisplay">0.000 mm</div>
+        </div>
+        <button type="button" class="btn btn-primary" id="copyReadingBtn">Copy Reading</button>
+      </div>
+    </section>
+
+    <!-- Section: 1D Signal Alignment Graph (Full-Width at End of Page) -->
+    <section class="card" id="signalGraphSection">
+      <div class="section-header">
+        <span class="section-title">1D High-Pass Tick Signal Alignment Profile</span>
+        <div class="graph-legend">
+          <span><i class="swatch swatch-blue" style="width:12px;height:12px;"></i> Main Scale M(x)</span>
+          <span><i class="swatch swatch-amber" style="width:12px;height:12px;"></i> Vernier Scale V(x)</span>
+          <span><i class="swatch" style="width:12px;height:12px;background:rgba(16,185,129,0.28);border:1px solid #10b981;"></i> Selected CVD</span>
+        </div>
+      </div>
+      <canvas id="signalCanvas" width="900" height="220"></canvas>
+    </section>
+  </div>
+
+  <div class="toast" id="toastEl"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
